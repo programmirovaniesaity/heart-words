@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Я тебя люблю</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden}
+  body{background:radial-gradient(ellipse at 50% 45%,#8e1248,#45041f 55%,#140108)}
+  canvas{display:block;touch-action:none;cursor:grab}
+  #cap{position:fixed;left:0;right:0;bottom:6vh;text-align:center;color:#fff;pointer-events:none}
+  #phrase{font:italic 6vh Georgia,serif;text-shadow:0 0 20px #ff5c85}
+  #lang{font:13px system-ui,sans-serif;opacity:.6}
+</style>
+</head>
+<body>
+<div id="cap"><div id="phrase"></div><div id="lang"></div></div>
+<audio id="bgm" src="./music.m4a" loop preload="auto"></audio>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const L = [
+ ["Я тебя люблю","Русский"],["Мен сени сүйом","Кыргызча"],["I love you","English"],
+ ["Ti amo","Italiano"],["Je t’aime","Français"],["Ich liebe dich","Deutsch"],
+ ["愛してる","日本語"],["我爱你","中文"],["사랑해","한국어"],["أحبك","العربية"],
+ ["Seni seviyorum","Türkçe"],["Я тебе кохаю","Українська"],["Kocham cię","Polski"],
+ ["Te amo","Español"],["Nakupenda","Kiswahili"],["Jag älskar dig","Svenska"]
+];
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 50);
+let far = 5; 
+function resize(){
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  far = Math.max(4.1, 3.6 / camera.aspect);
+}
+addEventListener("resize", resize); resize();
+
+function texture(text){
+  const c = document.createElement("canvas"), x = c.getContext("2d");
+  c.width = 512; c.height = 128;
+  x.font = "italic bold 64px Georgia, serif";
+  x.textAlign = "center"; x.textBaseline = "middle"; x.fillStyle = "#fff";
+  x.fillText(text, 256, 64, 490);
+  const tx = new THREE.CanvasTexture(c);
+  tx.anisotropy = 8;
+  return tx;
+}
+const tex = L.map(([t]) => texture(t));
+
+const rnd = (a,b) => a + Math.random()*(b-a);
+const geo = new THREE.PlaneGeometry(0.5, 0.125);
+const tints = [0xff2a5c, 0xff2a5c, 0xff6b8c, 0xf01852, 0xffd5df];
+const words = [];
+
+// Классический контур сердца
+const outline = a => [
+  16*Math.sin(a)**3/15,
+  (13*Math.cos(a) - 5*Math.cos(2*a) - 2*Math.cos(3*a) - Math.cos(4*a) + 2.5)/15
+];
+function add(x, y, z, size){
+  // глубже выемка сверху, острее кончик
+  if (y > .15 && Math.abs(x) < .35) y -= .3*(1 - Math.abs(x)/.35)*(y - .15)/.4;
+  if (y < -.5) y *= 1.08;
+  const i = words.length, lang = i % L.length;
+  const mat = new THREE.MeshBasicMaterial({map:tex[lang], transparent:true,
+    depthWrite:false, depthTest:false, side:THREE.DoubleSide});
+  const m = new THREE.Mesh(geo, mat);
+  // точка старта: далеко, со всех сторон
+  const from = new THREE.Vector3(rnd(-1,1), rnd(-1,1), rnd(-.6,.4))
+    .normalize().multiplyScalar(rnd(2.6, 4.5));
+  m.userData = {home:new THREE.Vector3(x*1.15, y*1.15 + .12, z*1.15), from, lang, size,
+                delay:rnd(0, 1.4), tint:new THREE.Color(tints[i % 5])};
+  scene.add(m); words.push(m);
+}
+for (let i = 0; i < 280; i++){
+  const [x, y] = outline(i/280 * Math.PI*2);
+  add(x*.97, y*.97, rnd(-.08,.08), y < -.6 ? .55 : .8);
+}
+for (let i = 0; i < 620; i++){
+  const [px, py] = outline(rnd(0, Math.PI*2)), r = Math.sqrt(Math.random());
+  const z = (i % 3 ? 1 : -1) * .55 * Math.sqrt(1 - r*r);
+  add(px*r*.93, py*r*.93, z, py*r < -.55 ? .65 : 1);
+}
+
+const el = renderer.domElement;
+let drag = null, userY = 0, userX = 0;
+el.onpointerdown = e => { drag = {x:e.clientX, y:e.clientY}; el.setPointerCapture(e.pointerId); };
+el.onpointermove = e => {
+  if (!drag) return;
+  userY += (e.clientX - drag.x)*0.006;
+  userX = Math.max(-.6, Math.min(.6, userX + (e.clientY - drag.y)*0.004));
+  drag = {x:e.clientX, y:e.clientY};
+};
+el.onpointerup = el.onpointercancel = () => drag = null;
+
+const bgm = document.getElementById("bgm");
+async function startMusic(){
+  if (!bgm.paused) return;
+  try {
+    await bgm.play();
+  } catch (_) {}
+}
+window.addEventListener("load", startMusic);
+window.addEventListener("pointerdown", startMusic, { once: true });
+window.addEventListener("keydown", startMusic, { once: true });
+
+const ease = v => { v = Math.max(0, Math.min(1, v)); return v*v*(3 - 2*v); };
+const axisY = new THREE.Vector3(0,1,0), axisX = new THREE.Vector3(1,0,0);
+const white = new THREE.Color(0xffffff);
+const eye = new THREE.Vector3(), look = new THREE.Vector3(), scr = new THREE.Vector3();
+const cap = document.getElementById("cap");
+const INTRO = 4.5, CYCLE = 10;
+let step = -1, target, start = null;
+
+renderer.setAnimationLoop(ms => {
+  start ??= ms;
+  const t = (ms - start)/1000;
+  const after = Math.max(0, t - INTRO);
+  const n = Math.floor(after/CYCLE), s = after % CYCLE;
+  if (n !== step){
+    step = n;
+    const lang = n % L.length;
+    const score = w => w.userData.home.z - Math.abs(w.userData.home.x)
+                       - Math.abs(w.userData.home.y);
+    target = words.filter(w => w.userData.lang === lang)
+                  .sort((a,b) => score(b) - score(a))[0];
+    document.getElementById("phrase").textContent = L[lang][0];
+    document.getElementById("lang").textContent = L[lang][1];
+  }
+  // 0–5 с: сердце, 5–7: влёт, 7–8,5: пауза, 8,5–10: вылет
+  const dive = drag ? 0 : ease((s - 5)/2) * (1 - ease((s - 8.5)/1.5));
+  // покачивание вместо полного оборота: форма сердца не теряется
+  const turn = Math.sin(after*.9)*.45 + userY;
+  const beat = 1 + .05*Math.pow(Math.max(0, Math.sin(t*4.8)), 10)*(1 - dive);
+  const spread = (1 + dive*2.2)*beat;
+
+  for (const w of words){
+    const u = w.userData;
+    const k = ease((t - u.delay)/2.4);   // сборка со всех сторон
+    w.position.copy(u.home)
+      .applyAxisAngle(axisY, turn)
+      .applyAxisAngle(axisX, userX - .08)
+      .multiplyScalar(spread);
+    w.position.lerp(u.from, 1 - k);
+  }
+  const p = target.position;
+  eye.set(p.x, p.y, p.z + 1.5);
+  camera.position.set(0, 0, far).lerp(eye, dive);
+  look.set(0, 0, 0).lerp(p, dive);
+  camera.lookAt(look);
+  camera.updateMatrixWorld();
+
+  for (const w of words){
+    const u = w.userData, hero = w === target && dive > .4;
+    const d = camera.position.distanceTo(w.position);
+    const depth = ease((w.position.z/spread + .7)/1.4);
+    let alpha = (.45 + .55*depth) * ease((d - .25)/.6);
+    if (dive > 0){
+      scr.copy(w.position).project(camera);
+      const near = Math.abs(scr.x) < .55 && Math.abs(scr.y) < .14;
+      const front = w.position.z > p.z - .05;
+      alpha *= 1 - dive*(near || front ? .96 : .65);
+    }
+    alpha = THREE.MathUtils.lerp(.85, alpha, ease((t - u.delay)/2.4));   // в полёте слова яркие
+    w.material.color.copy(hero ? white : u.tint);
+    w.material.opacity = hero ? 1 : alpha;
+    w.renderOrder = hero ? 10 : w.position.z;
+    w.scale.setScalar(hero ? 1.3 : u.size*(1 + 1.2*(1 - ease((t - u.delay)/2.4))));
+  }
+  cap.style.opacity = ease((t - 3)/1) * (1 - dive);
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
